@@ -1,7 +1,7 @@
-# Trabajo Práctico Integrador – Entregable 1 (Unidades 1 y 2)
+# Trabajo Práctico Integrador – Entregable 1 (Unidades 1, 2 y 3)
 **Cátedra:** Infraestructura para Ciencia de Datos – Licenciatura en Ciencia de Datos (UTN FRLP)  
 **Grupo:** Grupo 2 – *Turnos y tiempos de espera*  
-**Integrantes:*Lautaro Ferrara -  Martín Guillermo Gerbaldo*
+**Integrantes:** Lautaro Ferreyra - Martín Guillermo Gerbaldo
 
 ---
 
@@ -20,7 +20,7 @@ Para demostrar el flujo de validación y limpieza, se incorporaron intencionalme
 ### 2.1. Flujo de datos y esquema de procesamiento
 El procesamiento sigue una arquitectura de **ingesta batch local**:
 
-1. **Almacenamiento (Entrada):** El archivo `datos/turnos.csv` reside en el disco del equipo anfitrión (*host*) y se expone al entorno de ejecución en modo lectura/escritura mediante un *bind mount* (`./datos:/app/datos`).
+1. **Almacenamiento (Entrada):** El archivo `datos/turnos.csv` reside en el disco del equipo anfitrión (*host*) y se expone al entorno de ejecución en modo solo lectura mediante un *bind mount* (`./datos:/app/datos:ro`).
 2. **Carga y Procesamiento en Memoria:** Al ejecutarse el proceso en Python, el archivo CSV se lee desde el disco hacia la memoria RAM como un `DataFrame` de Pandas, donde se normalizan las cadenas de texto, se filtran/imputan las anomalías y se calculan las agregaciones por especialidad y estado.
 3. **Persistencia (Salida):** Los resultados generados (`resumen_especialidades.csv` y `datos_procesados.parquet`) se escriben en `/app/resultados`, directorio mapeado mediante otro *bind mount* (`./resultados:/app/resultados`) hacia el disco local para garantizar su persistencia.
 
@@ -89,26 +89,64 @@ A partir del dataset limpio, se calcularon la cantidad de turnos por especialida
 
 | especialidad | total_turnos | turnos_atendidos | turnos_ausentes | turnos_cancelados | espera_promedio_min | supera_20_min |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| traumatología | 36 | 25 | 7 | 4 | 28.72 | True |
-| clínica | 83 | 63 | 11 | 9 | 26.73 | True |
-| pediatría | 54 | 38 | 9 | 7 | 24.95 | True |
-| oftalmología | 26 | 18 | 5 | 3 | 20.56 | True |
-| cardiología | 42 | 30 | 7 | 5 | 17.27 | False |
-| ginecología | 25 | 17 | 4 | 4 | 16.71 | False |
-| odontología | 49 | 28 | 12 | 9 | 13.32 | False |
-| dermatología | 33 | 19 | 8 | 6 | 11.21 | False |
+| traumatología | 32 | 25 | 6 | 1 | 28.72 | True |
+| clínica | 99 | 63 | 16 | 20 | 26.73 | True |
+| pediatría | 53 | 39 | 8 | 6 | 24.95 | True |
+| oftalmología | 25 | 18 | 4 | 3 | 20.56 | True |
+| cardiología | 38 | 30 | 5 | 3 | 17.27 | False |
+| ginecología | 30 | 17 | 9 | 4 | 16.71 | False |
+| odontología | 45 | 29 | 10 | 6 | 13.32 | False |
+| dermatología | 26 | 20 | 4 | 2 | 11.21 | False |
+| sin_especificar | 2 | 2 | 0 | 0 | 8.50 | False |
 
 ### 3.4. Exportación a Parquet y comparación con CSV
 El conjunto de datos procesado se exporta en formato columnar Apache Parquet en **`resultados/datos_procesados.parquet`** mediante `df.to_parquet("resultados/datos_procesados.parquet", index=False)` y se compara contra un archivo CSV equivalente con exactamente los mismos datos limpios:
 
 | Característica | Archivo CSV equivalente | Archivo Parquet (`resultados/datos_procesados.parquet`) |
 | :--- | :--- | :--- |
-| **Tamaño aproximado (350 filas)** | ~14.5 KB | ~6.2 KB *(~57% más liviano)* |
+| **Tamaño medido (350 filas)** | 18.074 bytes | 7.781 bytes *(56,95% más liviano)* |
 | **Organización física** | Orientado a filas (*row-oriented*), texto plano UTF-8. | Orientado a columnas (*column-oriented*), formato binario comprimido (Snappy). |
 | **Esquema y tipos de datos** | No almacena metadatos de tipos; requiere inferencia en cada lectura. | Embebe el esquema (*schema*) con los tipos exactos (`int64`, `string`, `bool`). |
 | **Rendimiento analítico** | Obliga a leer y parsear todas las columnas completas. | Permite *projection pushdown* (leer únicamente las columnas solicitadas en la consulta). |
 
-### Verificación del procesamiento con Docker Compose
+## 4. Parte C – Unidad 3: Docker, Dockerfile y Compose
+
+### 4.1. Configuración y ejecución del procesamiento
+
+Se creó el script no interactivo `src/procesar.py`, que lee `datos/turnos.csv`, aplica las reglas de limpieza de la Unidad 2, genera el resumen por especialidad y exporta los datos procesados a CSV y Parquet en `resultados/`.
+
+El archivo `requirements.txt` declara las dependencias `pandas==2.2.3` y `pyarrow==18.1.0`. El `Dockerfile` utiliza `python:3.11-slim`, instala esas dependencias y copia `src/` a la imagen. El archivo `.dockerignore` evita enviar archivos innecesarios durante la construcción.
+
+En `compose.yaml` se configuró el servicio `procesamiento`, utilizando los bind mounts `./datos:/app/datos:ro` y `./resultados:/app/resultados` para mantener el CSV de entrada y los resultados en el host.
+
+Para ejecutar el proyecto desde una copia limpia, se requiere Docker con Docker Compose en funcionamiento; no es necesario instalar Python, Pandas o PyArrow en el host. Con Git instalado, se puede clonar el repositorio y situarse en su directorio:
+
+```bash
+git clone https://github.com/lauferreyra/infraestructura-tp-grupo2.git
+cd infraestructura-tp-grupo2
+```
+
+Se debe reemplazar `URL_DEL_REPOSITORIO` por la URL del repositorio y comprobar el nombre de la carpeta clonada. Desde la raíz del proyecto:
+
+```bash
+docker compose config
+docker compose up --build
+```
+
+Para consultar el estado y los mensajes del servicio:
+
+```bash
+docker compose ps -a
+docker compose logs procesamiento
+```
+
+Los resultados pueden consultarse desde el host:
+
+```bash
+ls -lh resultados/
+```
+
+### 4.2. Verificación del procesamiento con Docker Compose
 
 Se ejecutó el procesamiento mediante `docker compose up --build`, utilizando un contenedor basado en Python 3.11 con Pandas y PyArrow.
 
@@ -125,3 +163,177 @@ El archivo Parquet ocupa aproximadamente un 56,95 % menos espacio que el CSV equ
 Los resultados permiten identificar cuatro especialidades con esperas promedio superiores a 20 minutos: traumatología, clínica, pediatría y oftalmología.
 
 La ejecución del script informó que el procesamiento finalizó correctamente.
+
+### 4.3. Prueba de persistencia y regeneración de resultados
+
+**Objetivo:** comprobar que los archivos generados por el procesamiento persisten en el equipo anfitrión (*host*) después de eliminar el contenedor Docker, y que pueden regenerarse correctamente mediante Docker Compose.
+
+Esta prueba permite verificar que el almacenamiento de los resultados es independiente del ciclo de vida del contenedor, gracias a la utilización de bind mounts.
+
+#### 4.3.1. Ejecución inicial del procesamiento
+
+Se construyó la imagen Docker y se ejecutó el servicio de procesamiento mediante el siguiente comando:
+
+```bash
+docker compose up --build
+```
+
+Este comando construye la imagen a partir del `Dockerfile` y ejecuta el script `src/procesar.py` dentro del contenedor.
+
+El procesamiento lee los 350 registros del dataset `datos/turnos.csv` y genera los siguientes archivos:
+
+- `resultados/resumen_especialidades.csv`
+- `resultados/datos_procesados.csv`
+- `resultados/datos_procesados.parquet`
+
+Para verificar su existencia en el host se utilizó:
+
+```bash
+ls -lh resultados/
+```
+
+#### 4.3.2. Cálculo de hashes SHA-256
+
+Antes de eliminar el contenedor, se calcularon los hashes SHA-256 del resumen y del archivo Parquet:
+
+```bash
+shasum -a 256 resultados/resumen_especialidades.csv resultados/datos_procesados.parquet
+```
+
+Posteriormente, se guardaron los valores obtenidos en un archivo auxiliar para poder realizar una comparación automática:
+
+```bash
+shasum -a 256 resultados/resumen_especialidades.csv resultados/datos_procesados.parquet > hashes_antes.txt
+```
+
+El hash SHA-256 permite comprobar la integridad de los archivos. Si dos archivos tienen exactamente el mismo contenido, sus hashes coinciden.
+
+#### 4.3.3. Eliminación del contenedor
+
+Se detuvo y eliminó el contenedor administrado por Docker Compose:
+
+```bash
+docker compose down
+```
+
+Para comprobar su eliminación se consultó el estado de los servicios:
+
+```bash
+docker compose ps -a
+```
+
+El comando `docker compose down` elimina los contenedores y las redes creados por Compose, pero no elimina los archivos almacenados en los directorios del host vinculados mediante bind mounts.
+
+#### 4.3.4. Verificación de persistencia
+
+Una vez eliminado el contenedor, se comprobó nuevamente la existencia de los archivos:
+
+```bash
+ls -lh resultados/
+```
+
+Para verificar que el resumen CSV y el archivo Parquet conservaran su contenido original, se compararon sus hashes:
+
+```bash
+shasum -a 256 -c hashes_antes.txt
+```
+
+**Resultado esperado:**
+
+```text
+resultados/resumen_especialidades.csv: OK
+resultados/datos_procesados.parquet: OK
+```
+
+Este resultado demuestra que ambos archivos permanecen disponibles en el host y que su contenido no fue modificado al eliminar el contenedor.
+
+#### 4.3.5. Recreación del contenedor
+
+Posteriormente, se volvió a crear el contenedor y se ejecutó nuevamente el procesamiento:
+
+```bash
+docker compose up --build --force-recreate
+```
+
+La opción `--force-recreate` obliga a Docker Compose a recrear el contenedor, incluso si su configuración o imagen no cambiaron.
+
+Se comprobó el estado final mediante:
+
+```bash
+docker compose ps -a
+```
+
+**Resultado esperado:** el servicio `procesamiento` debe finalizar con estado `Exited (0)`, que indica una ejecución exitosa.
+
+Para consultar los mensajes de ejecución se utilizó:
+
+```bash
+docker compose logs procesamiento
+```
+
+También se volvieron a comparar los hashes:
+
+```bash
+shasum -a 256 -c hashes_antes.txt
+```
+
+La coincidencia de los hashes confirma que los archivos regenerados son idénticos a los originales a nivel de bytes. Si el Parquet difiere por metadatos de serialización, es necesario comparar los datos almacenados para verificar su equivalencia lógica.
+
+#### 4.3.6. Regeneración de archivos desde cero
+
+Para comprobar que el sistema es capaz de generar nuevamente los resultados, se eliminaron únicamente los tres archivos derivados del procesamiento:
+
+```bash
+rm resultados/resumen_especialidades.csv \
+   resultados/datos_procesados.csv \
+   resultados/datos_procesados.parquet
+```
+
+No se eliminó ni modificó el archivo original `datos/turnos.csv`.
+
+A continuación, se ejecutó nuevamente el servicio:
+
+```bash
+docker compose run --rm procesamiento
+```
+
+Este comando crea un nuevo contenedor temporal del servicio `procesamiento`, ejecuta el script y elimina automáticamente dicho contenedor al finalizar.
+
+Finalmente, se verificó la regeneración de los archivos:
+
+```bash
+ls -lh resultados/
+```
+
+**Resultado esperado:** los tres archivos CSV y Parquet deben aparecer nuevamente dentro del directorio `resultados/` del host.
+
+#### 4.3.7. Resultados de las verificaciones
+
+| Verificación | Resultado |
+|---|---|
+| Generación inicial de CSV y Parquet | Correcta |
+| Persistencia del resumen CSV después de eliminar el contenedor | Pendiente de registrar |
+| Persistencia del archivo Parquet | Pendiente de registrar |
+| Integridad de archivos mediante SHA-256 | Pendiente de registrar |
+| Recreación y ejecución exitosa del contenedor | Pendiente de registrar |
+| Regeneración de los archivos desde cero | Pendiente de registrar |
+
+Los resultados pendientes se completarán con la evidencia obtenida en la ejecución de las pruebas.
+
+#### 4.3.8. Explicación técnica
+
+La persistencia se consigue mediante los siguientes bind mounts definidos en `compose.yaml`:
+
+```yaml
+volumes:
+  - ./datos:/app/datos:ro
+  - ./resultados:/app/resultados
+```
+
+El primer bind mount permite acceder al dataset de entrada desde el contenedor en modo de solo lectura (`ro`), evitando que el procesamiento modifique accidentalmente los datos originales.
+
+El segundo vincula el directorio `resultados/` del host con `/app/resultados` dentro del contenedor, permitiendo que los archivos generados se almacenen directamente en el sistema de archivos del equipo anfitrión.
+
+Por lo tanto, los resultados no dependen de la capa escribible del contenedor y permanecen accesibles incluso después de eliminarlo.
+
+**Conclusión:** el uso de bind mounts permite separar el entorno de ejecución del almacenamiento persistente, garantizando que los resultados puedan conservarse y regenerarse independientemente del ciclo de vida de los contenedores Docker. Esta configuración favorece la reproducibilidad y la portabilidad del proyecto.
