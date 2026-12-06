@@ -337,3 +337,82 @@ El segundo vincula el directorio `resultados/` del host con `/app/resultados` de
 Por lo tanto, los resultados no dependen de la capa escribible del contenedor y permanecen accesibles incluso después de eliminarlo.
 
 **Conclusión:** el uso de bind mounts permite separar el entorno de ejecución del almacenamiento persistente, garantizando que los resultados puedan conservarse y regenerarse independientemente del ciclo de vida de los contenedores Docker. Esta configuración favorece la reproducibilidad y la portabilidad del proyecto.
+
+### 4.4. Diagnóstico y resolución de una falla controlada
+
+**Objetivo:** provocar una falla sencilla en el procesamiento para comprobar cómo identificar y resolver errores mediante Docker Compose y los logs del servicio.
+
+#### 4.4.1. Generación de la falla
+
+Se modificó temporalmente la configuración del bind mount de entrada en el archivo `compose.yaml`.
+
+**Configuración original:**
+
+```yaml
+- ./datos:/app/datos:ro
+```
+
+**Configuración incorrecta:**
+
+```yaml
+- ./datos:/app/datos_incorrectos:ro
+```
+
+Este cambio provocó que el dataset `turnos.csv` estuviera montado en una ubicación diferente de la esperada por el script `src/procesar.py`.
+
+Para ejecutar el procesamiento con la configuración incorrecta se utilizó:
+
+```bash
+docker compose up --build --force-recreate
+```
+
+#### 4.4.2. Diagnóstico del error
+
+Se consultaron los logs y el estado del servicio mediante:
+
+```bash
+docker compose logs procesamiento
+docker compose ps -a
+```
+
+**Mensaje de error observado:**
+
+grupo2-procesamiento  | ERROR de procesamiento: No se encontró el CSV de entrada: /app/datos/turnos.csv
+grupo2-procesamiento  | Leyendo CSV desde: /app/datos/turnos.csv
+grupo2-procesamiento exited with code 1
+
+**Estado del contenedor:**
+
+Exited (1)
+
+La causa de la falla fue la diferencia entre la ruta configurada en el bind mount y la ruta utilizada por el script para leer el archivo CSV.
+
+#### 4.4.3. Corrección de la falla
+
+Se restauró el bind mount original:
+
+```yaml
+- ./datos:/app/datos:ro
+```
+
+Posteriormente, se recreó el contenedor y se ejecutó nuevamente el procesamiento:
+
+```bash
+docker compose up --build --force-recreate
+```
+
+**Resultado de la ejecución corregida:**
+
+grupo2-procesamiento  | CSV procesado: /app/resultados/datos_procesados.csv (18074 bytes)
+grupo2-procesamiento  | Parquet: /app/resultados/datos_procesados.parquet (7781 bytes)
+grupo2-procesamiento  | Resumen: /app/resultados/resumen_especialidades.csv
+grupo2-procesamiento  | Procesamiento finalizado correctamente.
+grupo2-procesamiento exited with code 0
+
+#### 4.4.4. Conclusión
+
+Esta prueba permite demostrar que una configuración incorrecta de rutas puede impedir que un contenedor acceda a archivos disponibles en el host.
+
+La consulta de logs y del estado del servicio mediante Docker Compose facilita la identificación de la causa del problema y permite verificar que el procesamiento vuelve a funcionar correctamente después de corregir la configuración.
+
+La prueba se realizó sin modificar ni eliminar el archivo CSV original.
