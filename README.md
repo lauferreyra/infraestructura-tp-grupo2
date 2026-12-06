@@ -126,8 +126,6 @@ git clone https://github.com/lauferreyra/infraestructura-tp-grupo2.git
 cd infraestructura-tp-grupo2
 ```
 
-Se debe reemplazar `URL_DEL_REPOSITORIO` por la URL del repositorio y comprobar el nombre de la carpeta clonada. Desde la raíz del proyecto:
-
 ```bash
 docker compose config
 docker compose up --build
@@ -163,6 +161,8 @@ El archivo Parquet ocupa aproximadamente un 56,95 % menos espacio que el CSV equ
 Los resultados permiten identificar cuatro especialidades con esperas promedio superiores a 20 minutos: traumatología, clínica, pediatría y oftalmología.
 
 La ejecución del script informó que el procesamiento finalizó correctamente.
+
+**Verificación de reproducibilidad:** se clonó el repositorio de GitHub en un directorio independiente y se ejecutó `docker compose up --build`. El procesamiento finalizó correctamente, generando los archivos CSV y Parquet en el directorio `resultados/`, sin necesidad de instalar Python, Pandas ni PyArrow directamente en el equipo anfitrión.
 
 ### 4.3. Prueba de persistencia y regeneración de resultados
 
