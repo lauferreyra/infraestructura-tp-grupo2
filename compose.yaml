@@ -1,0 +1,13 @@
+services:
+  procesamiento:
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    image: grupo2-turnos:1.0
+
+    container_name: grupo2-procesamiento
+
+    volumes:
+      - ./datos:/app/datos:ro
+      - ./resultados:/app/resultados
