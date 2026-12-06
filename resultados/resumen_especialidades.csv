@@ -1,0 +1,10 @@
+﻿especialidad,total_turnos,turnos_atendidos,turnos_ausentes,turnos_cancelados,espera_promedio_min,supera_20_min
+traumatología,32,25,6,1,28.72,True
+clínica,99,63,16,20,26.73,True
+pediatría,53,39,8,6,24.95,True
+oftalmología,25,18,4,3,20.56,True
+cardiología,38,30,5,3,17.27,False
+ginecología,30,17,9,4,16.71,False
+odontología,45,29,10,6,13.32,False
+dermatología,26,20,4,2,11.21,False
+sin_especificar,2,2,0,0,8.5,False

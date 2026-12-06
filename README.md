@@ -107,3 +107,21 @@ El conjunto de datos procesado se exporta en formato columnar Apache Parquet en 
 | **Organización física** | Orientado a filas (*row-oriented*), texto plano UTF-8. | Orientado a columnas (*column-oriented*), formato binario comprimido (Snappy). |
 | **Esquema y tipos de datos** | No almacena metadatos de tipos; requiere inferencia en cada lectura. | Embebe el esquema (*schema*) con los tipos exactos (`int64`, `string`, `bool`). |
 | **Rendimiento analítico** | Obliga a leer y parsear todas las columnas completas. | Permite *projection pushdown* (leer únicamente las columnas solicitadas en la consulta). |
+
+### Verificación del procesamiento con Docker Compose
+
+Se ejecutó el procesamiento mediante `docker compose up --build`, utilizando un contenedor basado en Python 3.11 con Pandas y PyArrow.
+
+El procesamiento leyó correctamente 350 registros del archivo `datos/turnos.csv` y generó los siguientes archivos en el directorio `resultados/` del equipo anfitrión:
+
+| Archivo | Tamaño |
+|---|---:|
+| `datos_procesados.csv` | 18.074 bytes |
+| `datos_procesados.parquet` | 7.781 bytes |
+| `resumen_especialidades.csv` | Generado correctamente |
+
+El archivo Parquet ocupa aproximadamente un 56,95 % menos espacio que el CSV equivalente, utilizando compresión Snappy.
+
+Los resultados permiten identificar cuatro especialidades con esperas promedio superiores a 20 minutos: traumatología, clínica, pediatría y oftalmología.
+
+La ejecución del script informó que el procesamiento finalizó correctamente.
