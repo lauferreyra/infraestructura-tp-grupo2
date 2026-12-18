@@ -1,0 +1,2 @@
+8e5fd5b698e5ba0ca4b1b8dbd42c1f027e9e47077b4a513e1b1e34293d23233a  resultados/resumen_especialidades.csv
+36098f292986a09101a324708b9377d9a5eef70af1157e1eff21641808846c9c  resultados/datos_procesados.parquet
