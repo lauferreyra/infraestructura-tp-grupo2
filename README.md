@@ -164,11 +164,14 @@ La ejecución del script informó que el procesamiento finalizó correctamente.
 
 **Verificación de reproducibilidad:** se clonó el repositorio de GitHub en un directorio independiente y se ejecutó `docker compose up --build`. El procesamiento finalizó correctamente, generando los archivos CSV y Parquet en el directorio `resultados/`, sin necesidad de instalar Python, Pandas ni PyArrow directamente en el equipo anfitrión.
 
+
 ### 4.3. Prueba de persistencia y regeneración de resultados
 
-**Objetivo:** comprobar que los archivos generados por el procesamiento persisten en el equipo anfitrión (*host*) después de eliminar el contenedor Docker, y que pueden regenerarse correctamente mediante Docker Compose.
+**Objetivo:** comprobar que los archivos generados por el procesamiento persisten en el equipo anfitrión (*host*) después de eliminar el contenedor Docker y que pueden regenerarse correctamente mediante Docker Compose.
 
 Esta prueba permite verificar que el almacenamiento de los resultados es independiente del ciclo de vida del contenedor, gracias a la utilización de bind mounts.
+
+Las pruebas se realizaron el 18 de diciembre de 2026 en un equipo macOS utilizando Docker Desktop y Docker Compose.
 
 #### 4.3.1. Ejecución inicial del procesamiento
 
@@ -180,72 +183,125 @@ docker compose up --build
 
 Este comando construye la imagen a partir del `Dockerfile` y ejecuta el script `src/procesar.py` dentro del contenedor.
 
-El procesamiento lee los 350 registros del dataset `datos/turnos.csv` y genera los siguientes archivos:
+**Resultado obtenido:**
 
-- `resultados/resumen_especialidades.csv`
-- `resultados/datos_procesados.csv`
-- `resultados/datos_procesados.parquet`
-
-Para verificar su existencia en el host se utilizó:
-
-```bash
-ls -lh resultados/
+```text
+grupo2-procesamiento | Registros leídos: 350
+grupo2-procesamiento | CSV procesado: /app/resultados/datos_procesados.csv (18074 bytes)
+grupo2-procesamiento | Parquet: /app/resultados/datos_procesados.parquet (7781 bytes)
+grupo2-procesamiento | Resumen: /app/resultados/resumen_especialidades.csv
+grupo2-procesamiento | Procesamiento finalizado correctamente.
+grupo2-procesamiento exited with code 0
 ```
 
-#### 4.3.2. Cálculo de hashes SHA-256
-
-Antes de eliminar el contenedor, se calcularon los hashes SHA-256 del resumen y del archivo Parquet:
-
-```bash
-shasum -a 256 resultados/resumen_especialidades.csv resultados/datos_procesados.parquet
-```
-
-Posteriormente, se guardaron los valores obtenidos en un archivo auxiliar para poder realizar una comparación automática:
-
-```bash
-shasum -a 256 resultados/resumen_especialidades.csv resultados/datos_procesados.parquet > hashes_antes.txt
-```
-
-El hash SHA-256 permite comprobar la integridad de los archivos. Si dos archivos tienen exactamente el mismo contenido, sus hashes coinciden.
-
-#### 4.3.3. Eliminación del contenedor
-
-Se detuvo y eliminó el contenedor administrado por Docker Compose:
-
-```bash
-docker compose down
-```
-
-Para comprobar su eliminación se consultó el estado de los servicios:
+Se consultó el estado del contenedor:
 
 ```bash
 docker compose ps -a
 ```
 
-El comando `docker compose down` elimina los contenedores y las redes creados por Compose, pero no elimina los archivos almacenados en los directorios del host vinculados mediante bind mounts.
+| Contenedor | Imagen | Estado |
+|---|---|---|
+| grupo2-procesamiento | grupo2-turnos:1.0 | Exited (0) |
 
-#### 4.3.4. Verificación de persistencia
+El código de salida 0 indica que el procesamiento finalizó correctamente.
 
-Una vez eliminado el contenedor, se comprobó nuevamente la existencia de los archivos:
+Se obtuvo el identificador inicial del contenedor:
+
+```bash
+docker compose ps -a -q procesamiento
+```
+
+**Identificador obtenido:**
+
+```text
+1420d9f9d7f22c533a47572254209b24b1e0ca93e1e37885a0d82d470f9bc44a
+```
+
+Finalmente, se verificó la existencia de los archivos generados en el host:
 
 ```bash
 ls -lh resultados/
 ```
 
-Para verificar que el resumen CSV y el archivo Parquet conservaran su contenido original, se compararon sus hashes:
+| Archivo | Tamaño |
+|---|---:|
+| datos_procesados.csv | 18 KB |
+| datos_procesados.parquet | 7,6 KB |
+| resumen_especialidades.csv | 425 bytes |
+
+#### 4.3.2. Cálculo de hashes SHA-256
+
+Antes de eliminar el contenedor, se calcularon los hashes SHA-256 de los tres archivos generados:
 
 ```bash
-shasum -a 256 -c hashes_antes.txt
+shasum -a 256 resultados/*
 ```
 
-**Resultado esperado:**
+**Resultado obtenido:**
 
 ```text
-resultados/resumen_especialidades.csv: OK
-resultados/datos_procesados.parquet: OK
+fe504673b753a8c46ca21a2b3e6aef4f68dbb6276b0d7484a62d59e14a46c12b  resultados/datos_procesados.csv
+36098f292986a09101a324708b9377d9a5eef70af1157e1eff21641808846c9c  resultados/datos_procesados.parquet
+8e5fd5b698e5ba0ca4b1b8dbd42c1f027e9e47077b4a513e1b1e34293d23233a  resultados/resumen_especialidades.csv
 ```
 
-Este resultado demuestra que ambos archivos permanecen disponibles en el host y que su contenido no fue modificado al eliminar el contenedor.
+Estos valores se utilizaron como referencia para verificar posteriormente la integridad de los archivos.
+
+El hash SHA-256 funciona como una huella digital del contenido de cada archivo. La coincidencia de los hashes permite comprobar, con un grado de certeza muy elevado, que los archivos conservan el mismo contenido.
+
+#### 4.3.3. Eliminación del contenedor
+
+Se eliminó el contenedor administrado por Docker Compose mediante:
+
+```bash
+docker compose down
+```
+
+**Resultado obtenido:**
+
+```text
+Container grupo2-procesamiento  Removed
+Network grupo_02_default        Removed
+```
+
+La salida confirma que Docker Compose eliminó correctamente el contenedor y la red asociada al proyecto.
+
+Este comando no elimina los archivos almacenados en los directorios del host vinculados mediante bind mounts.
+
+#### 4.3.4. Verificación de persistencia
+
+Una vez eliminado el contenedor, se verificó nuevamente la existencia de los archivos:
+
+```bash
+ls -lh resultados/
+```
+
+**Resultado obtenido:**
+
+| Archivo | Tamaño | Disponible |
+|---|---:|---|
+| datos_procesados.csv | 18 KB | Sí |
+| datos_procesados.parquet | 7,6 KB | Sí |
+| resumen_especialidades.csv | 425 bytes | Sí |
+
+Posteriormente, se calcularon nuevamente los hashes:
+
+```bash
+shasum -a 256 resultados/*
+```
+
+**Resultado obtenido:**
+
+```text
+fe504673b753a8c46ca21a2b3e6aef4f68dbb6276b0d7484a62d59e14a46c12b  resultados/datos_procesados.csv
+36098f292986a09101a324708b9377d9a5eef70af1157e1eff21641808846c9c  resultados/datos_procesados.parquet
+8e5fd5b698e5ba0ca4b1b8dbd42c1f027e9e47077b4a513e1b1e34293d23233a  resultados/resumen_especialidades.csv
+```
+
+Los tres archivos permanecieron disponibles en el host, conservando sus tamaños y hashes originales.
+
+**Conclusión de la prueba:** la eliminación del contenedor no provocó la pérdida ni la modificación de los archivos generados.
 
 #### 4.3.5. Recreación del contenedor
 
@@ -255,33 +311,43 @@ Posteriormente, se volvió a crear el contenedor y se ejecutó nuevamente el pro
 docker compose up --build --force-recreate
 ```
 
-La opción `--force-recreate` obliga a Docker Compose a recrear el contenedor, incluso si su configuración o imagen no cambiaron.
+La opción `--force-recreate` fuerza la recreación del contenedor, incluso si su configuración o imagen no cambiaron.
 
-Se comprobó el estado final mediante:
+**Resultado obtenido:**
 
-```bash
-docker compose ps -a
+```text
+Container grupo2-procesamiento Created
+grupo2-procesamiento | Registros leídos: 350
+grupo2-procesamiento | Procesamiento finalizado correctamente.
+grupo2-procesamiento exited with code 0
 ```
 
-**Resultado esperado:** el servicio `procesamiento` debe finalizar con estado `Exited (0)`, que indica una ejecución exitosa.
-
-Para consultar los mensajes de ejecución se utilizó:
+Se obtuvo el nuevo identificador:
 
 ```bash
-docker compose logs procesamiento
+docker compose ps -a -q procesamiento
 ```
 
-También se volvieron a comparar los hashes:
+**Resultado obtenido:**
 
-```bash
-shasum -a 256 -c hashes_antes.txt
+```text
+87484bf84a879ebed6d126fa3ff70bbed4b23388ba0d43532531c53bfc9f1913
 ```
 
-La coincidencia de los hashes confirma que los archivos regenerados son idénticos a los originales a nivel de bytes. Si el Parquet difiere por metadatos de serialización, es necesario comparar los datos almacenados para verificar su equivalencia lógica.
+**Comparación de identificadores:**
+
+| Instancia | Identificador abreviado |
+|---|---|
+| Contenedor inicial | 1420d9f9d7f2 |
+| Contenedor recreado | 87484bf84a87 |
+
+Los identificadores son diferentes, lo que demuestra que se creó un nuevo contenedor.
+
+El procesamiento volvió a leer los 350 registros del CSV original y finalizó correctamente con código de salida 0.
 
 #### 4.3.6. Regeneración de archivos desde cero
 
-Para comprobar que el sistema es capaz de generar nuevamente los resultados, se eliminaron únicamente los tres archivos derivados del procesamiento:
+Para comprobar que el sistema puede generar nuevamente los resultados, se eliminaron únicamente los tres archivos derivados del procesamiento:
 
 ```bash
 rm resultados/resumen_especialidades.csv \
@@ -289,7 +355,19 @@ rm resultados/resumen_especialidades.csv \
    resultados/datos_procesados.parquet
 ```
 
-No se eliminó ni modificó el archivo original `datos/turnos.csv`.
+El archivo original `datos/turnos.csv` no fue eliminado.
+
+Se verificó que el directorio de resultados estuviera vacío:
+
+```bash
+ls -lh resultados/
+```
+
+**Resultado obtenido:**
+
+```text
+total 0
+```
 
 A continuación, se ejecutó nuevamente el servicio:
 
@@ -297,28 +375,67 @@ A continuación, se ejecutó nuevamente el servicio:
 docker compose run --rm procesamiento
 ```
 
-Este comando crea un nuevo contenedor temporal del servicio `procesamiento`, ejecuta el script y elimina automáticamente dicho contenedor al finalizar.
+Este comando crea un contenedor temporal, ejecuta el procesamiento y elimina automáticamente dicho contenedor al finalizar.
 
-Finalmente, se verificó la regeneración de los archivos:
+**Resultado obtenido:**
+
+```text
+Leyendo CSV desde: /app/datos/turnos.csv
+Registros leídos: 350
+CSV procesado: /app/resultados/datos_procesados.csv (18074 bytes)
+Parquet: /app/resultados/datos_procesados.parquet (7781 bytes)
+Resumen: /app/resultados/resumen_especialidades.csv
+Procesamiento finalizado correctamente.
+```
+
+Se verificó nuevamente la existencia de los archivos:
 
 ```bash
 ls -lh resultados/
 ```
 
-**Resultado esperado:** los tres archivos CSV y Parquet deben aparecer nuevamente dentro del directorio `resultados/` del host.
+| Archivo regenerado | Tamaño |
+|---|---:|
+| datos_procesados.csv | 18 KB |
+| datos_procesados.parquet | 7,6 KB |
+| resumen_especialidades.csv | 425 bytes |
+
+Finalmente, se calcularon los hashes SHA-256:
+
+```bash
+shasum -a 256 resultados/*
+```
+
+**Resultado obtenido:**
+
+```text
+fe504673b753a8c46ca21a2b3e6aef4f68dbb6276b0d7484a62d59e14a46c12b  resultados/datos_procesados.csv
+36098f292986a09101a324708b9377d9a5eef70af1157e1eff21641808846c9c  resultados/datos_procesados.parquet
+8e5fd5b698e5ba0ca4b1b8dbd42c1f027e9e47077b4a513e1b1e34293d23233a  resultados/resumen_especialidades.csv
+```
+
+Los hashes de los tres archivos regenerados coincidieron con los obtenidos durante la ejecución inicial.
+
+Esto demuestra que el procesamiento es capaz de reproducir los mismos resultados a partir del dataset de entrada, incluso cuando el directorio de resultados se encuentra vacío.
 
 #### 4.3.7. Resultados de las verificaciones
 
 | Verificación | Resultado |
 |---|---|
 | Generación inicial de CSV y Parquet | Correcta |
-| Persistencia del resumen CSV después de eliminar el contenedor | Pendiente de registrar |
-| Persistencia del archivo Parquet | Pendiente de registrar |
-| Integridad de archivos mediante SHA-256 | Pendiente de registrar |
-| Recreación y ejecución exitosa del contenedor | Pendiente de registrar |
-| Regeneración de los archivos desde cero | Pendiente de registrar |
+| Eliminación del contenedor | Correcta |
+| Persistencia del resumen CSV | Correcta |
+| Persistencia del CSV procesado | Correcta |
+| Persistencia del archivo Parquet | Correcta |
+| Integridad de archivos mediante SHA-256 | Correcta |
+| Recreación del contenedor con un ID diferente | Correcta |
+| Ejecución exitosa del nuevo contenedor | Correcta |
+| Regeneración de los tres archivos desde cero | Correcta |
+| Coincidencia de hashes iniciales y finales | Correcta |
 
-Los resultados pendientes se completarán con la evidencia obtenida en la ejecución de las pruebas.
+Todas las verificaciones realizadas finalizaron correctamente.
+
+Los resultados obtenidos permiten comprobar la persistencia, integridad y reproducibilidad del procesamiento mediante Docker Compose.
 
 #### 4.3.8. Explicación técnica
 
@@ -336,7 +453,10 @@ El segundo vincula el directorio `resultados/` del host con `/app/resultados` de
 
 Por lo tanto, los resultados no dependen de la capa escribible del contenedor y permanecen accesibles incluso después de eliminarlo.
 
-**Conclusión:** el uso de bind mounts permite separar el entorno de ejecución del almacenamiento persistente, garantizando que los resultados puedan conservarse y regenerarse independientemente del ciclo de vida de los contenedores Docker. Esta configuración favorece la reproducibilidad y la portabilidad del proyecto.
+**Conclusión:** las pruebas realizadas demostraron que los archivos persisten independientemente del ciclo de vida del contenedor y que pueden regenerarse desde cero obteniendo resultados idénticos a nivel de contenido, según la comparación de hashes SHA-256.
+
+Esta configuración favorece la reproducibilidad, la portabilidad y la separación entre el entorno de ejecución y el almacenamiento de los datos.
+
 
 ### 4.4. Diagnóstico y resolución de una falla controlada
 
